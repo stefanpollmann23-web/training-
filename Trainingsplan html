@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Training</title>
+
+  <style>
+    :root{
+      --bg:#0b0c10;
+      --card:#0f1118;
+      --line:#23242b;
+      --txt:#eaeaea;
+      --muted:rgba(234,234,234,.75);
+      --accent:#1d2a7a;
+      --ok:#1d7a3a;
+    }
+    *{ -webkit-tap-highlight-color: transparent; }
+    body{
+      margin:0;
+      font-family:-apple-system, system-ui, Segoe UI, Roboto, Arial, sans-serif;
+      background:var(--bg);
+      color:var(--txt);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    header{
+      padding:calc(14px + env(safe-area-inset-top)) 14px 14px;
+      position:sticky; top:0; z-index:10;
+      background:rgba(11,12,16,.92);
+      backdrop-filter: blur(10px);
+      border-bottom:1px solid #222;
+    }
+    h1{ margin:0 0 10px; font-size:18px; }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    select,input,button{
+      font-size:16px;
+      padding:12px;
+      border-radius:14px;
+      border:1px solid #2a2a2a;
+      background:#12131a;
+      color:var(--txt);
+    }
+    button.primary{ background:var(--accent); }
+    main{ padding:14px; max-width:900px; margin:auto; }
+
+    .card{
+      background:var(--card);
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:14px;
+      margin-bottom:14px;
+    }
+    .title{ font-weight:800; margin-bottom:6px; }
+    .meta{ font-size:13px; color:var(--muted); margin-bottom:8px; }
+    .pill{
+      display:inline-block;
+      padding:3px 10px;
+      border-radius:999px;
+      border:1px solid #2a2a2a;
+      font-size:12px;
+      margin-right:6px;
+    }
+    .blockTitle{
+      font-weight:800;
+      margin:10px 0;
+      font-size:15px;
+    }
+
+    .last{
+      margin-top:8px;
+      padding:10px;
+      border:1px dashed #2a2a2a;
+      border-radius:12px;
+      font-size:13px;
+    }
+
+    .sets{ display:flex; flex-direction:column; gap:10px; }
+    .setRow{
+      display:grid;
+      grid-template-columns:70px 1fr 1fr 44px;
+      gap:10px;
+      align-items:center;
+      border:1px solid var(--line);
+      border-radius:14px;
+      padding:12px;
+    }
+    .setRow.done{ border-color:var(--ok); }
+    .badge{
+      font-weight:800;
+      font-size:14px;
+      border:1px solid #2a2a2a;
+      border-radius:999px;
+      padding:6px 10px;
+      background:#0c0d12;
+      text-align:center;
+    }
+    .chk{
+      width:44px; height:44px;
+      border-radius:14px;
+      border:1px solid #2a2a2a;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:18px;
+      user-select:none;
+    }
+    .timerBtn{
+      margin-top:10px;
+      width:100%;
+    }
+    .suggest{
+      margin-top:10px;
+      font-size:14px;
+      font-weight:600;
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <h1>Training</h1>
+  <div class="row">
+    <select id="daySelect">
+      <option value="upper">Oberkörper</option>
+      <option value="lower">Unterkörper</option>
+    </select>
+    <input id="dateInput" type="date">
+  </div>
+</header>
+
+<main id="app"></main>
+
+<script>
+const DATA_KEY="training_v1";
+
+const template={
+  upper:[
+    {block:"A",pair:true,items:[
+      {id:"u1",name:"Klimmzug eng neutral",sets:5,reps:"6–8",tempo:"4010",rest:180,mode:"heavy"},
+      {id:"u2",name:"KH Schrägbankdrücken",sets:5,reps:"6–8",tempo:"4010",rest:180,mode:"heavy"}
+    ]},
+    {block:"B",pair:true,items:[
+      {id:"u3",name:"LH Nackendrücken",sets:3,reps:"6–8",tempo:"3010",rest:180,mode:"heavy"},
+      {id:"u4",name:"Rudern Seil zum Hals",sets:3,reps:"6–8",tempo:"3010",rest:180,mode:"heavy"}
+    ]},
+    {block:"C",pair:false,items:[
+      {id:"u5",name:"SZ Curls",sets:4,reps:"8–12",tempo:"3011",rest:120,mode:"same"}
+    ]}
+  ],
+  lower:[
+    {block:"A",pair:false,items:[
+      {id:"l1",name:"Kniebeugen Fersen erhöht",sets:8,reps:"8",tempo:"4010",rest:180,mode:"same"}
+    ]},
+    {block:"B",pair:false,items:[
+      {id:"l2",name:"Backextension 45°",sets:3,reps:"8–12",tempo:"2012",rest:180,mode:"heavy"}
+    ]},
+    {block:"C",pair:false,items:[
+      {id:"l3",name:"Ab Rollouts",sets:3,reps:"Max",tempo:"3010",rest:180,mode:"same"}
+    ]}
+  ]
+};
+
+let state=JSON.parse(localStorage.getItem(DATA_KEY)||"{}");
+if(!state.sessions) state.sessions=[];
+
+const app=document.getElementById("app");
+const daySel=document.getElementById("daySelect");
+const dateInput=document.getElementById("dateInput");
+dateInput.value=new Date().toISOString().slice(0,10);
+
+function getSession(){
+  const d=daySel.value,dt=dateInput.value;
+  let s=state.sessions.find(x=>x.day===d&&x.date===dt);
+  if(!s){ s={day:d,date:dt,log:{}}; state.sessions.push(s); save(); }
+  return s;
+}
+
+function lastSession(day,date){
+  return state.sessions
+    .filter(s=>s.day===day&&s.date<date)
+    .sort((a,b)=>b.date.localeCompare(a.date))[0];
+}
+
+function save(){ localStorage.setItem(DATA_KEY,JSON.stringify(state)); }
+
+function render(){
+  app.innerHTML="";
+  const session=getSession();
+  const prev=lastSession(session.day,session.date);
+
+  template[session.day].forEach(block=>{
+    const blockDiv=document.createElement("div");
+    blockDiv.className="card";
+    blockDiv.innerHTML=`<div class="blockTitle">Block ${block.block}${block.pair?" – A1 / A2":""}</div>`;
+
+    block.items.forEach(ex=>{
+      if(!session.log[ex.id]){
+        session.log[ex.id]=Array.from({length:ex.sets},()=>({w:"",r:"",done:false}));
+      }
+
+      const exDiv=document.createElement("div");
+      exDiv.innerHTML=`
+        <div class="title">${ex.name}</div>
+        <div class="meta">
+          <span class="pill">${ex.sets} Sätze</span>
+          <span class="pill">Reps ${ex.reps}</span>
+          <span class="pill">Tempo ${ex.tempo}</span>
+        </div>
+      `;
+
+      const sets=document.createElement("div");
+      sets.className="sets";
+
+      session.log[ex.id].forEach((s,i)=>{
+        const row=document.createElement("div");
+        row.className="setRow"+(s.done?" done":"");
+        row.innerHTML=`
+          <div class="badge">S${i+1}</div>
+          <input type="number" placeholder="kg" value="${s.w}">
+          <input type="number" placeholder="Reps" value="${s.r}">
+          <div class="chk">${s.done?"✅":"☐"}</div>
+        `;
+        const [w,r,chk]=row.querySelectorAll("input,.chk");
+        w.oninput=()=>{s.w=w.value;save();};
+        r.oninput=()=>{s.r=r.value;save();};
+        chk.onclick=()=>{s.done=!s.done;save();render();};
+        sets.appendChild(row);
+      });
+
+      exDiv.appendChild(sets);
+
+      if(prev && prev.log[ex.id]){
+        const last=prev.log[ex.id]
+          .map(x=>x.w&&x.r?`${x.w}×${x.r}`:"")
+          .filter(Boolean)
+          .join(" · ");
+        if(last){
+          const l=document.createElement("div");
+          l.className="last";
+          l.innerHTML=`Letztes Mal (${prev.date}): ${last}`;
+          exDiv.appendChild(l);
+        }
+      }
+
+      const sug=document.createElement("div");
+      sug.className="suggest";
+      sug.textContent="➡️ Vorschlag nächstes Training: +2,5 % bei Progression";
+      exDiv.appendChild(sug);
+
+      const tBtn=document.createElement("button");
+      tBtn.className="timerBtn";
+      tBtn.textContent=`Timer ${ex.rest}s starten`;
+      tBtn.onclick=()=>{
+        tBtn.disabled=true;
+        let sec=ex.rest;
+        tBtn.textContent=`Rest ${sec}s`;
+        const int=setInterval(()=>{
+          sec--;
+          tBtn.textContent=`Rest ${sec}s`;
+          if(sec<=0){
+            clearInterval(int);
+            tBtn.textContent="Timer fertig";
+            tBtn.disabled=false;
+          }
+        },1000);
+      };
+      exDiv.appendChild(tBtn);
+
+      blockDiv.appendChild(exDiv);
+    });
+
+    app.appendChild(blockDiv);
+  });
+}
+
+daySel.onchange=render;
+dateInput.onchange=render;
+render();
+</script>
+</body>
+</html>
